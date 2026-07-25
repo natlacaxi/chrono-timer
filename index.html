@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Chrono</title>
+<style>
+  :root{
+    --bg: #0B0D10;
+    --fg: #F5F3EE;
+    --accent: #6B7A5E;
+    --font: 'DM Mono', monospace;
+  }
+  @font-face { font-family:'DM Mono'; src: local('DM Mono'); }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{
+    margin:0; padding:0; width:100%; height:100%;
+    background:var(--bg); overflow:hidden;
+    font-family: var(--font);
+    user-select:none;
+  }
+  #stage{
+    position:fixed;
+    top:0; left:0;
+    width:100vw; height:100vh;
+    width:100dvw; height:100dvh;
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    background:var(--bg);
+    transition: background .5s ease;
+  }
+
+  /* Mode switch */
+  #modeSwitch{
+    position:absolute; top:6vh; left:50%; transform:translateX(-50%);
+    display:flex; gap:2px;
+    border:1px solid color-mix(in srgb, var(--fg) 25%, transparent);
+    border-radius:999px; padding:4px;
+    transition:opacity .5s ease, transform .5s ease, top .5s ease, left .5s ease, bottom .5s ease, right .5s ease;
+  }
+  #modeSwitch.running{
+    top:auto; left:auto; bottom:8.5vh; right:3vw;
+    transform: scale(0.7);
+    opacity:0.08;
+  }
+  #modeSwitch.running:hover{ opacity:0.75; transform:scale(0.85); }
+  #modeSwitch button{
+    background:none; border:none; cursor:pointer;
+    color: color-mix(in srgb, var(--fg) 55%, transparent);
+    font-family:var(--font); font-size:13px; letter-spacing:.12em;
+    text-transform:uppercase;
+    padding:8px 18px; border-radius:999px;
+    transition: color .3s ease, background .3s ease;
+  }
+  #modeSwitch button.active{
+    color: var(--bg);
+    background: var(--fg);
+  }
+
+  /* Display */
+  #display{
+    font-size: 28vw;
+    line-height:0.95;
+    color: var(--fg);
+    font-weight:300;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    transition: opacity .6s ease, transform .6s ease;
+    text-align:center;
+    white-space:nowrap;
+  }
+  #display.hide{
+    opacity:0;
+    transform: scale(0.92);
+    pointer-events:none;
+  }
+  #subLabel{
+    margin-top:1.2vh;
+    font-size:13px;
+    letter-spacing:.35em;
+    text-transform:uppercase;
+    color: color-mix(in srgb, var(--fg) 45%, transparent);
+    transition: opacity .5s ease;
+  }
+
+  /* Countdown quick-set (only visible when stopped & mode=countdown) */
+  #setter{
+    display:flex; gap:2.5vw; margin-top:4vh;
+    transition:opacity .4s ease;
+  }
+  .setCol{ display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .setCol span{
+    font-size:10px; letter-spacing:.2em; text-transform:uppercase;
+    color: color-mix(in srgb, var(--fg) 40%, transparent);
+  }
+  .setBtns{ display:flex; flex-direction:column; }
+  .setBtns button{
+    background:none; border:none; color:var(--fg); cursor:pointer;
+    font-size:16px; padding:2px 10px; opacity:.5; transition:opacity .2s;
+  }
+  .setBtns button:hover{ opacity:1; }
+
+  /* Progress line */
+  #progressWrap{
+    position:absolute; bottom:16vh; left:50%; transform:translateX(-50%);
+    width:min(60vw, 480px); height:2px;
+    background: color-mix(in srgb, var(--fg) 15%, transparent);
+    border-radius:2px;
+    transition: opacity .5s ease, transform .5s ease, bottom .5s ease, left .5s ease, right .5s ease, width .5s ease;
+    overflow:hidden;
+  }
+  #progressWrap.running{
+    left:auto; right:3vw; bottom:calc(3vh + 74px);
+    width:160px;
+    opacity:0.08;
+    transform:none;
+  }
+  #progressWrap.running:hover{ opacity:0.75; }
+  #progressBar{
+    height:100%; width:0%;
+    background: var(--fg);
+    border-radius:2px;
+    transition: width .12s linear;
+  }
+
+  /* Pre-start overlay */
+  #preroll{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    font-size:22vw; font-weight:300; color:var(--fg);
+    background:var(--bg);
+    opacity:0; pointer-events:none;
+    transition: opacity .25s ease;
+    z-index:15;
+    font-variant-numeric: tabular-nums;
+  }
+  #preroll.show{ opacity:1; pointer-events:auto; }
+
+  /* Controls */
+  #controls{
+    position:absolute; bottom:3vh; right:3vw;
+    display:flex; gap:14px; align-items:center;
+    transition: opacity .5s ease, transform .5s ease;
+    opacity:1;
+    z-index:5;
+  }
+  #controls.running{ opacity:0.08; transform: scale(0.82); }
+  #controls.running:hover{ opacity:0.75; transform: scale(1); }
+
+  .ctrlBtn{
+    background:none; border:1.5px solid color-mix(in srgb, var(--fg) 35%, transparent);
+    color:var(--fg); border-radius:50%;
+    width:46px; height:46px;
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+    transition: border-color .25s ease, background .25s ease, transform .15s ease;
+  }
+  .ctrlBtn:hover{ border-color:var(--fg); }
+  .ctrlBtn:active{ transform:scale(0.94); }
+  #playPause{ width:56px; height:56px; background: color-mix(in srgb, var(--fg) 8%, transparent); }
+  .ctrlBtn svg{ width:18px; height:18px; }
+  #playPause svg{ width:20px; height:20px; }
+
+  /* Settings gear top-right */
+  #settingsBtn{
+    position:absolute; bottom:3vh; right:calc(3vw + 190px);
+    background:none; border:none; color: color-mix(in srgb, var(--fg) 55%, transparent);
+    cursor:pointer; padding:8px;
+    transition: opacity .5s ease, transform .5s ease;
+    z-index:5;
+  }
+  #settingsBtn.running{ opacity:0.08; transform: scale(0.82); }
+  #settingsBtn.running:hover{ opacity:0.75; transform: scale(1); }
+  #settingsBtn svg{ width:18px; height:18px; }
+
+  /* Settings panel */
+  #panel{
+    position:fixed; inset:0;
+    background: rgba(0,0,0,0.55);
+    backdrop-filter: blur(6px);
+    display:flex; align-items:center; justify-content:center;
+    opacity:0; pointer-events:none;
+    transition: opacity .3s ease;
+    z-index:20;
+  }
+  #panel.open{ opacity:1; pointer-events:auto; }
+  #panelInner{
+    background: #16181B;
+    border:1px solid rgba(255,255,255,0.08);
+    border-radius:16px;
+    padding:32px 36px;
+    width:min(90vw, 380px);
+    color:#F5F3EE;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+  }
+  #panelInner h3{
+    margin:0 0 20px; font-size:15px; letter-spacing:.1em;
+    text-transform:uppercase; opacity:.6; font-weight:600;
+  }
+  .field{ margin-bottom:18px; }
+  .field label{
+    display:block; font-size:12px; opacity:.55; margin-bottom:8px;
+    letter-spacing:.05em;
+  }
+  .field input[type=color]{
+    width:100%; height:38px; border:none; border-radius:8px; cursor:pointer;
+    background:none; padding:0;
+  }
+  .field select{
+    width:100%; padding:9px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.15);
+    background:#0B0D10; color:#F5F3EE; font-size:14px;
+  }
+  #panelClose{
+    margin-top:8px; width:100%; padding:11px; border-radius:8px; border:none;
+    background:#F5F3EE; color:#0B0D10; font-weight:600; cursor:pointer;
+    font-size:14px; letter-spacing:.03em;
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div id="modeSwitch">
+    <button id="btnCountdown" class="active">Compte à rebours</button>
+    <button id="btnTimer">Chronomètre</button>
+  </div>
+
+  <div id="display">00:00</div>
+  <div id="subLabel">prêt</div>
+
+  <div id="setter">
+    <div class="setCol">
+      <span>Min</span>
+      <div class="setBtns">
+        <button data-adj="min" data-dir="1">▲</button>
+        <button data-adj="min" data-dir="-1">▼</button>
+      </div>
+    </div>
+    <div class="setCol">
+      <span>Sec</span>
+      <div class="setBtns">
+        <button data-adj="sec" data-dir="1">▲</button>
+        <button data-adj="sec" data-dir="-1">▼</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="progressWrap"><div id="progressBar"></div></div>
+  <div id="preroll">5</div>
+
+  <button id="settingsBtn" title="Personnaliser">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+      <circle cx="12" cy="12" r="3.2"/>
+      <path d="M19.4 13a7.9 7.9 0 000-2l2-1.6-2-3.4-2.4 1a8 8 0 00-1.7-1L14.8 3h-3.6l-.5 2.9a8 8 0 00-1.7 1l-2.4-1-2 3.4L6.6 11a7.9 7.9 0 000 2l-2 1.6 2 3.4 2.4-1a8 8 0 001.7 1l.5 2.9h3.6l.5-2.9a8 8 0 001.7-1l2.4 1 2-3.4-2-1.6z"/>
+    </svg>
+  </button>
+
+  <div id="controls">
+    <button class="ctrlBtn" id="resetBtn" title="Réinitialiser">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 1 3 6.7"/>
+        <path d="M3 21v-6h6"/>
+      </svg>
+    </button>
+    <button class="ctrlBtn" id="playPause" title="Lecture / Pause">
+      <svg id="iconPlay" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l12-7z"/></svg>
+      <svg id="iconPause" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+    </button>
+    <button class="ctrlBtn" id="fullscreenBtn" title="Plein écran">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<div id="panel">
+  <div id="panelInner">
+    <h3>Personnaliser</h3>
+    <div class="field">
+      <label>Couleur de fond</label>
+      <input type="color" id="colorBg" value="#0B0D10">
+    </div>
+    <div class="field">
+      <label>Couleur du texte</label>
+      <input type="color" id="colorFg" value="#F5F3EE">
+    </div>
+    <div class="field">
+      <label>Police d'écriture</label>
+      <select id="fontSelect">
+        <option value="'DM Mono', 'Courier New', monospace" selected>Mono (par défaut)</option>
+        <option value="'Georgia', serif">Serif classique</option>
+        <option value="'Helvetica Neue', Arial, sans-serif">Sans-serif</option>
+        <option value="'Courier New', monospace">Machine à écrire</option>
+        <option value="'Impact', sans-serif">Impact / Affiche</option>
+      </select>
+    </div>
+    <div class="field" style="display:flex; align-items:center; justify-content:space-between;">
+      <label style="margin:0;">Décompte de 5s avant le départ</label>
+      <input type="checkbox" id="prerollToggle" style="width:20px; height:20px; cursor:pointer;">
+    </div>
+    <button id="panelClose">Fermer</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  const root = document.documentElement.style;
+  const display = document.getElementById('display');
+  const subLabel = document.getElementById('subLabel');
+  const setter = document.getElementById('setter');
+  const controls = document.getElementById('controls');
+  const settingsBtn = document.getElementById('settingsBtn');
+  const modeSwitch = document.getElementById('modeSwitch');
+  const btnCountdown = document.getElementById('btnCountdown');
+  const btnTimer = document.getElementById('btnTimer');
+  const playPause = document.getElementById('playPause');
+  const iconPlay = document.getElementById('iconPlay');
+  const iconPause = document.getElementById('iconPause');
+  const resetBtn = document.getElementById('resetBtn');
+  const fullscreenBtn = document.getElementById('fullscreenBtn');
+
+  const progressBar = document.getElementById('progressBar');
+  const progressWrap = document.getElementById('progressWrap');
+  const preroll = document.getElementById('preroll');
+  const prerollToggle = document.getElementById('prerollToggle');
+
+  let mode = 'countdown'; // or 'timer'
+  let running = false;
+  let elapsedMs = 0;      // for timer (count up)
+  let remainingMs = 5*60*1000; // for countdown, default 5 min
+  let totalMs = remainingMs;
+  let setMin = 5, setSec = 0;
+  let startTs = null;
+  let rafId = null;
+  let finished = false;
+  let prerollEnabled = false;
+  let prerollTimeoutId = null;
+
+  function fmt(ms){
+    if(ms < 0) ms = 0;
+    const totalSec = Math.floor(ms/1000);
+    const h = Math.floor(totalSec/3600);
+    const m = Math.floor((totalSec%3600)/60);
+    const s = totalSec%60;
+    if(h>0) return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+    return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+  }
+
+  function render(){
+    if(mode==='countdown'){
+      display.textContent = fmt(remainingMs);
+      const pct = totalMs>0 ? Math.max(0, Math.min(100, ((totalMs-remainingMs)/totalMs)*100)) : 0;
+      progressBar.style.width = pct+'%';
+      progressWrap.style.visibility = 'visible';
+    } else {
+      display.textContent = fmt(elapsedMs);
+      progressWrap.style.visibility = 'hidden';
+    }
+  }
+
+  function tick(){
+    const now = performance.now();
+    const delta = now - startTs;
+    startTs = now;
+    if(mode==='countdown'){
+      remainingMs -= delta;
+      if(remainingMs <= 0){
+        remainingMs = 0;
+        render();
+        stopFinished();
+        return;
+      }
+    } else {
+      elapsedMs += delta;
+    }
+    render();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function stopFinished(){
+    running = false;
+    finished = true;
+    cancelAnimationFrame(rafId);
+    // "à la fin juste rien : disparition texte"
+    display.classList.add('hide');
+    subLabel.style.opacity = 0;
+    progressWrap.style.visibility = 'hidden';
+    updateControlsVisibility();
+    setPlayIcon(true);
+  }
+
+  function start(){
+    if(finished){
+      resetAll(false);
+    }
+    if(!document.fullscreenElement){
+      document.documentElement.requestFullscreen().catch(()=>{});
+    }
+    if(prerollEnabled){
+      runPreroll(5, actuallyStart);
+    } else {
+      actuallyStart();
+    }
+  }
+
+  function runPreroll(n, cb){
+    playPause.disabled = true;
+    preroll.textContent = n;
+    preroll.classList.add('show');
+    controls.classList.add('running');
+    settingsBtn.classList.add('running');
+    modeSwitch.classList.add('running');
+    progressWrap.classList.add('running');
+    setter.style.opacity = 0;
+    setter.style.pointerEvents = 'none';
+    const step = ()=>{
+      if(n <= 1){
+        preroll.classList.remove('show');
+        playPause.disabled = false;
+        cb();
+        return;
+      }
+      n -= 1;
+      preroll.textContent = n;
+      prerollTimeoutId = setTimeout(step, 1000);
+    };
+    prerollTimeoutId = setTimeout(step, 1000);
+  }
+
+  function actuallyStart(){
+    running = true;
+    startTs = performance.now();
+    subLabel.textContent = mode==='countdown' ? 'en cours' : 'chronométrage';
+    setter.style.opacity = 0;
+    setter.style.pointerEvents = 'none';
+    setPlayIcon(false);
+    updateControlsVisibility();
+    if(!document.fullscreenElement){
+      document.documentElement.requestFullscreen().catch(()=>{});
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function pause(){
+    running = false;
+    cancelAnimationFrame(rafId);
+    subLabel.textContent = 'en pause';
+    setPlayIcon(true);
+    updateControlsVisibility();
+  }
+
+  function resetAll(fromButton=true){
+    running = false;
+    finished = false;
+    clearTimeout(prerollTimeoutId);
+    preroll.classList.remove('show');
+    playPause.disabled = false;
+    cancelAnimationFrame(rafId);
+    elapsedMs = 0;
+    remainingMs = (setMin*60 + setSec) * 1000;
+    totalMs = remainingMs;
+    display.classList.remove('hide');
+    subLabel.style.opacity = 1;
+    subLabel.textContent = 'prêt';
+    setter.style.opacity = (mode==='countdown') ? 1 : 0;
+    setter.style.pointerEvents = 'auto';
+    setPlayIcon(true);
+    updateControlsVisibility();
+    render();
+  }
+
+  function setPlayIcon(showPlay){
+    iconPlay.style.display = showPlay ? 'block' : 'none';
+    iconPause.style.display = showPlay ? 'none' : 'block';
+  }
+
+  function updateControlsVisibility(){
+    if(running){
+      controls.classList.add('running');
+      settingsBtn.classList.add('running');
+      modeSwitch.classList.add('running');
+      progressWrap.classList.add('running');
+    } else {
+      controls.classList.remove('running');
+      settingsBtn.classList.remove('running');
+      modeSwitch.classList.remove('running');
+      progressWrap.classList.remove('running');
+    }
+  }
+
+  playPause.addEventListener('click', ()=>{
+    if(finished) return;
+    if(running) pause(); else start();
+  });
+
+  resetBtn.addEventListener('click', ()=> resetAll());
+
+  btnCountdown.addEventListener('click', ()=>{
+    if(mode==='countdown') return;
+    mode='countdown';
+    btnCountdown.classList.add('active');
+    btnTimer.classList.remove('active');
+    resetAll();
+  });
+  btnTimer.addEventListener('click', ()=>{
+    if(mode==='timer') return;
+    mode='timer';
+    btnTimer.classList.add('active');
+    btnCountdown.classList.remove('active');
+    resetAll();
+  });
+
+  document.querySelectorAll('[data-adj]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const dir = parseInt(btn.dataset.dir,10);
+      if(btn.dataset.adj==='min'){
+        setMin = Math.max(0, Math.min(99, setMin+dir));
+      } else {
+        setSec = Math.max(0, Math.min(59, setSec+dir));
+      }
+      remainingMs = (setMin*60+setSec)*1000;
+      totalMs = remainingMs;
+      render();
+    });
+  });
+
+  prerollToggle.addEventListener('change', ()=>{
+    prerollEnabled = prerollToggle.checked;
+  });
+
+  fullscreenBtn.addEventListener('click', ()=>{
+    if(!document.fullscreenElement){
+      document.documentElement.requestFullscreen().catch(()=>{});
+    } else {
+      document.exitFullscreen();
+    }
+  });
+
+  // Settings panel
+  const panel = document.getElementById('panel');
+  const colorBg = document.getElementById('colorBg');
+  const colorFg = document.getElementById('colorFg');
+  const fontSelect = document.getElementById('fontSelect');
+
+  settingsBtn.addEventListener('click', ()=> panel.classList.add('open'));
+  document.getElementById('panelClose').addEventListener('click', ()=> panel.classList.remove('open'));
+  panel.addEventListener('click', (e)=>{ if(e.target===panel) panel.classList.remove('open'); });
+
+  colorBg.addEventListener('input', ()=>{
+    root.setProperty('--bg', colorBg.value);
+  });
+  colorFg.addEventListener('input', ()=>{
+    root.setProperty('--fg', colorFg.value);
+  });
+  fontSelect.addEventListener('change', ()=>{
+    root.setProperty('--font', fontSelect.value);
+  });
+
+  // init
+  resetAll();
+})();
+</script>
+</body>
+</html>
